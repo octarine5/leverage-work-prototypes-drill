@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pip3 show torch)",
+      "Bash(pip3 show fastapi)",
+      "Bash(pip3 show typer)",
+      "Bash(pip install -e \".[dev]\" -q)",
+      "Bash(python3 -m pip install -e \"/Users/diwang/Code/prototypes_drill/p21_model_training_platform[dev]\" -q)",
+      "Bash(python3.12 -m venv .venv)",
+      "Bash(.venv/bin/pip install -e \".[dev]\" -q)",
+      "Bash(.venv/bin/pytest tests/ -v --tb=short)",
+      "Bash(.venv/bin/pytest tests/ -v --tb=short -q)"
+    ]
+  }
+}

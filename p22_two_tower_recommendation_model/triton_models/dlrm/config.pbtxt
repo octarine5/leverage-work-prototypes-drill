@@ -1,0 +1,20 @@
+name: "dlrm"
+backend: "onnxruntime"
+max_batch_size: 0
+
+input [
+  { name: "user_id"      data_type: TYPE_INT64 dims: [-1] },
+  { name: "item_id"      data_type: TYPE_INT64 dims: [-1] },
+  { name: "category"     data_type: TYPE_INT64 dims: [-1] },
+  { name: "brand_id"     data_type: TYPE_INT64 dims: [-1] },
+  { name: "age_bucket"   data_type: TYPE_INT64 dims: [-1] },
+  { name: "gender"       data_type: TYPE_INT64 dims: [-1] },
+  { name: "country"      data_type: TYPE_INT64 dims: [-1] },
+  { name: "price_bucket" data_type: TYPE_INT64 dims: [-1] }
+]
+
+output [
+  { name: "logit" data_type: TYPE_FP32 dims: [-1] }
+]
+
+instance_group [{ kind: KIND_CPU }]

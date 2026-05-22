@@ -1,0 +1,264 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: p22-two-tower-recsys
+---
+# ── Gateway (client entry point, port 8080) ──────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  namespace: p22-two-tower-recsys
+  labels: { app: gateway, system: p22-two-tower-recsys }
+spec:
+  replicas: 3
+  selector:
+    matchLabels: { app: gateway }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  template:
+    metadata:
+      labels: { app: gateway, system: p22-two-tower-recsys }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: app
+          image: p22-two-tower-recsys:latest
+          imagePullPolicy: IfNotPresent
+          command: ["uvicorn", "gateway.api:app", "--host", "0.0.0.0", "--port", "8080", "--workers", "4"]
+          ports:
+            - { name: http, containerPort: 8080 }
+          env:
+            - { name: LOG_LEVEL,       value: INFO }
+            - { name: OTEL_SERVICE_NAME, value: p22-two-tower-recsys-gateway }
+            - { name: TWO_TOWER_URL,   value: "http://two-tower:8000" }
+            - { name: DLRM_URL,        value: "http://dlrm:8001" }
+            - { name: REDIS_URL,       value: "redis://redis:6379/0" }
+            - { name: KAFKA_BOOTSTRAP, value: "kafka:9092" }
+            - { name: KAFKA_TOPIC,     value: "recommendation_events" }
+            - { name: RETRIEVAL_K,     value: "500" }
+          resources:
+            requests: { cpu: "500m", memory: "512Mi" }
+            limits:   { cpu: "2",    memory: "2Gi"  }
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+  namespace: p22-two-tower-recsys
+spec:
+  selector: { app: gateway }
+  ports:
+    - { name: http, port: 80, targetPort: 8080 }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: gateway
+  namespace: p22-two-tower-recsys
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: gateway
+  minReplicas: 3
+  maxReplicas: 20
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
+---
+# ── Two-tower retrieval (port 8000) ──────────────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: two-tower
+  namespace: p22-two-tower-recsys
+  labels: { app: two-tower, system: p22-two-tower-recsys }
+spec:
+  replicas: 3
+  selector:
+    matchLabels: { app: two-tower }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  template:
+    metadata:
+      labels: { app: two-tower, system: p22-two-tower-recsys }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: app
+          image: p22-two-tower-recsys:latest
+          imagePullPolicy: IfNotPresent
+          command: ["uvicorn", "two_tower.serve.api:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+          ports:
+            - { name: http, containerPort: 8000 }
+          env:
+            - { name: LOG_LEVEL,        value: INFO }
+            - { name: OTEL_SERVICE_NAME, value: p22-two-tower-recsys-two-tower }
+            - { name: TRITON_URL,       value: "triton:8000" }
+            - { name: REDIS_URL,        value: "redis://redis:6379/0" }
+            - { name: ARTIFACT_DIR,     value: "/app/artifacts/two_tower" }
+            - { name: EMB_CACHE_TTL_S,  value: "300" }
+            - { name: INDEX_POLL_S,     value: "60" }
+            - { name: TRITON_THREADS,   value: "8" }
+          # Faiss index loaded in-memory; size requests for 2× footprint to allow hot-swap.
+          resources:
+            requests: { cpu: "1",   memory: "2Gi" }
+            limits:   { cpu: "4",   memory: "8Gi" }
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 15
+            periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: two-tower
+  namespace: p22-two-tower-recsys
+spec:
+  selector: { app: two-tower }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: two-tower
+  namespace: p22-two-tower-recsys
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: two-tower
+  minReplicas: 3
+  maxReplicas: 15
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
+---
+# ── DLRM rerank (port 8001) ──────────────────────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dlrm
+  namespace: p22-two-tower-recsys
+  labels: { app: dlrm, system: p22-two-tower-recsys }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: dlrm }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  template:
+    metadata:
+      labels: { app: dlrm, system: p22-two-tower-recsys }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8001"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: app
+          image: p22-two-tower-recsys:latest
+          imagePullPolicy: IfNotPresent
+          command: ["uvicorn", "dlrm.serve.api:app", "--host", "0.0.0.0", "--port", "8001", "--workers", "2"]
+          ports:
+            - { name: http, containerPort: 8001 }
+          env:
+            - { name: LOG_LEVEL,         value: INFO }
+            - { name: OTEL_SERVICE_NAME, value: p22-two-tower-recsys-dlrm }
+            - { name: TRITON_URL,        value: "triton:8000" }
+            - { name: DLRM_TARGET_P95_MS, value: "50" }
+            - { name: TRITON_THREADS,    value: "8" }
+          resources:
+            requests: { cpu: "500m", memory: "1Gi" }
+            limits:   { cpu: "2",    memory: "4Gi" }
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dlrm
+  namespace: p22-two-tower-recsys
+spec:
+  selector: { app: dlrm }
+  ports:
+    - { name: http, port: 8001, targetPort: 8001 }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: dlrm
+  namespace: p22-two-tower-recsys
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: dlrm
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
+---
+# ── PodDisruptionBudgets — protect rolling deploys ───────────────────────────
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: gateway-pdb
+  namespace: p22-two-tower-recsys
+spec:
+  minAvailable: 2
+  selector: { matchLabels: { app: gateway } }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: two-tower-pdb
+  namespace: p22-two-tower-recsys
+spec:
+  minAvailable: 2
+  selector: { matchLabels: { app: two-tower } }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: dlrm-pdb
+  namespace: p22-two-tower-recsys
+spec:
+  minAvailable: 1
+  selector: { matchLabels: { app: dlrm } }

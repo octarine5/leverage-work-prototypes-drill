@@ -1,0 +1,27 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: gateway
+    static_configs:
+      - targets: ["gateway:8080"]
+    metrics_path: /metrics
+
+  - job_name: two_tower
+    static_configs:
+      - targets: ["two-tower:8000"]
+    metrics_path: /metrics
+
+  - job_name: dlrm
+    static_configs:
+      - targets: ["dlrm:8001"]
+    metrics_path: /metrics
+
+  - job_name: triton
+    static_configs:
+      - targets: ["triton:8002"]   # Triton native Prometheus metrics port
+
+  - job_name: redis
+    static_configs:
+      - targets: ["redis:6379"]

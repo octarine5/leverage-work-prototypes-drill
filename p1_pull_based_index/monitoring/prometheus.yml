@@ -1,0 +1,56 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 15s
+  external_labels:
+    service: "p1-pull-based-index"
+
+scrape_configs:
+  - job_name: "p1-pull-based-index"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["service:8000"]  # docker-compose service name
+        labels:
+          env: local
+
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+
+# Alert rules — paste under rule_files: ["alerts.yml"] when extracted.
+# Inlined here as a starter, aligned with docs/DESIGN.md SLOs.
+#
+# groups:
+#   - name: slo
+#     rules:
+#       - alert: HighIndexUpdateP99
+#         expr: histogram_quantile(0.99, sum(rate(index_update_duration_seconds_bucket[5m])) by (le)) > 0.1
+#         for: 10m
+#         labels: { severity: page }
+#         annotations: { summary: "index update p99 > 100ms for 10m" }
+#       - alert: FreshnessLagBreach
+#         expr: histogram_quantile(0.99, sum(rate(freshness_lag_seconds_bucket[5m])) by (le)) > 5
+#         for: 5m
+#         labels: { severity: page }
+#         annotations: { summary: "freshness lag p99 > 5s for 5m" }
+#       - alert: HighErrorRate
+#         expr: |
+#           sum(rate(index_updates_failed_total[5m]))
+#             / sum(rate(index_updates_total[5m])) > 0.0005
+#         for: 5m
+#         labels: { severity: page }
+#         annotations: { summary: "indexing error rate > 0.05% for 5m" }
+#       - alert: ThroughputBelowTarget
+#         expr: sum(rate(index_updates_total[1m])) < 40000
+#         for: 10m
+#         labels: { severity: warn }
+#         annotations: { summary: "indexing throughput < 40k/s for 10m (target 50k/s)" }
+#       - alert: ConsumerLagGrowing
+#         expr: kafka_consumer_lag_records > 20000
+#         for: 5m
+#         labels: { severity: page }
+#         annotations: { summary: "consumer lag > 20k records — pull falling behind" }
+#       - alert: BatchStartPointerStalled
+#         expr: (max(consumer_offset_max) - min(batch_start_pointer)) > 50000
+#         for: 10m
+#         labels: { severity: page }
+#         annotations: { summary: "slow writer holding batchStartPointer back" }

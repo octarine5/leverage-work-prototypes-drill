@@ -1,0 +1,135 @@
+{
+  "title": "p14-ads-retrieval-pinterest-gpu - SLO dashboard",
+  "uid": "p14-ads-retrieval-pinterest-gpu",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": { "from": "now-1h", "to": "now" },
+  "templating": { "list": [] },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Retrieval rate (RPS) by served path",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        { "expr": "sum(rate(retrieval_served_path_total[1m])) by (path)", "legendFormat": "{{path}}" },
+        { "expr": "sum(rate(http_requests_total{path=\"/retrieve\"}[1m]))", "legendFormat": "total /retrieve" }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Retrieval latency p50 / p95 / p99 (ms) - SLO p99 < 50ms",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        { "expr": "1000 * histogram_quantile(0.50, sum(rate(http_request_duration_seconds_bucket{path=\"/retrieve\"}[5m])) by (le))", "legendFormat": "p50" },
+        { "expr": "1000 * histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{path=\"/retrieve\"}[5m])) by (le))", "legendFormat": "p95" },
+        { "expr": "1000 * histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{path=\"/retrieve\"}[5m])) by (le))", "legendFormat": "p99" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null },
+            { "color": "red",   "value": 50 }
+          ]}
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "Error rate (5xx / total) - SLO < 0.01% (99.99% availability)",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 12, "x": 0, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        { "expr": "sum(rate(http_requests_total{status=~\"5..\"}[5m])) / sum(rate(http_requests_total[5m]))", "legendFormat": "5xx rate" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null },
+            { "color": "red",   "value": 0.0001 }
+          ]}
+        }
+      }
+    },
+    {
+      "id": 4,
+      "title": "GPU utilization - target 70-90%",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        { "expr": "avg(DCGM_FI_DEV_GPU_UTIL) by (gpu)", "legendFormat": "gpu {{gpu}}" },
+        { "expr": "avg(DCGM_FI_DEV_FB_USED) by (gpu) / (avg(DCGM_FI_DEV_FB_USED) by (gpu) + avg(DCGM_FI_DEV_FB_FREE) by (gpu))", "legendFormat": "vram-frac {{gpu}}" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "yellow", "value": null },
+            { "color": "green",  "value": 70 },
+            { "color": "red",    "value": 92 }
+          ]}
+        }
+      }
+    },
+    {
+      "id": 5,
+      "title": "Recall@1000 vs offline gold - SLO >= 0.92",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 12, "x": 0, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        { "expr": "retrieval_recall_at_k{k=\"1000\"}", "legendFormat": "recall@1000" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "red",    "value": null },
+            { "color": "yellow", "value": 0.90 },
+            { "color": "green",  "value": 0.92 }
+          ]}
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "Embedding freshness p95 (seconds) - SLO < 900s (15 min)",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        { "expr": "histogram_quantile(0.95, sum(rate(embedding_age_seconds_bucket[5m])) by (le))", "legendFormat": "p95 age (s)" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green",  "value": null },
+            { "color": "yellow", "value": 900 },
+            { "color": "red",    "value": 1800 }
+          ]}
+        }
+      }
+    },
+    {
+      "id": 7,
+      "title": "SLO burn-rate (1h / 6h) - budget 0.01%",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 18 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        {
+          "expr": "(sum(rate(http_requests_total{status=~\"5..\"}[1h])) / sum(rate(http_requests_total[1h]))) / 0.0001",
+          "legendFormat": "1h burn (x budget)"
+        },
+        {
+          "expr": "(sum(rate(http_requests_total{status=~\"5..\"}[6h])) / sum(rate(http_requests_total[6h]))) / 0.0001",
+          "legendFormat": "6h burn (x budget)"
+        }
+      ]
+    }
+  ]
+}

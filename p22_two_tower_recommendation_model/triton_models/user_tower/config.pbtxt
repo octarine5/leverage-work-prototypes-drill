@@ -1,0 +1,16 @@
+name: "user_tower"
+backend: "onnxruntime"
+max_batch_size: 0
+
+input [
+  { name: "user_id"    data_type: TYPE_INT64 dims: [1] },
+  { name: "age_bucket" data_type: TYPE_INT64 dims: [1] },
+  { name: "gender"     data_type: TYPE_INT64 dims: [1] },
+  { name: "country"    data_type: TYPE_INT64 dims: [1] }
+]
+
+output [
+  { name: "user_emb" data_type: TYPE_FP32 dims: [1, 64] }
+]
+
+instance_group [{ kind: KIND_CPU }]

@@ -1,0 +1,56 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 15s
+  external_labels:
+    service: "p14-ads-retrieval-pinterest-gpu"
+
+scrape_configs:
+  - job_name: "p14-ads-retrieval-pinterest-gpu"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["service:8000"]  # docker-compose service name
+        labels:
+          env: local
+
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+
+# Alert rules - paste under rule_files: ["alerts.yml"] when extracted.
+# Inlined here as a starter for the audit. Thresholds match docs/DESIGN.md.
+#
+# groups:
+#   - name: slo
+#     rules:
+#       - alert: HighP99Latency
+#         expr: histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{path="/retrieve"}[5m])) by (le)) > 0.050
+#         for: 10m
+#         labels: { severity: page }
+#         annotations: { summary: "retrieval p99 latency > 50ms for 10m" }
+#       - alert: HighErrorRate
+#         expr: |
+#           sum(rate(http_requests_total{status=~"5.."}[5m]))
+#             / sum(rate(http_requests_total[5m])) > 0.0005
+#         for: 5m
+#         labels: { severity: page }
+#         annotations: { summary: "error rate > 0.05% for 5m (99.99% availability SLO)" }
+#       - alert: LowGPUUtilization
+#         expr: avg(DCGM_FI_DEV_GPU_UTIL) < 50
+#         for: 15m
+#         labels: { severity: warn }
+#         annotations: { summary: "GPU util < 50% for 15m - fleet over-provisioned" }
+#       - alert: HighGPUUtilization
+#         expr: avg(DCGM_FI_DEV_GPU_UTIL) > 92
+#         for: 5m
+#         labels: { severity: page }
+#         annotations: { summary: "GPU util > 92% for 5m - queueing risk" }
+#       - alert: RecallRegression
+#         expr: retrieval_recall_at_k{k="1000"} < 0.90
+#         for: 1m
+#         labels: { severity: page }
+#         annotations: { summary: "recall@1000 dropped below 0.90 - block model promotion" }
+#       - alert: StaleEmbeddings
+#         expr: histogram_quantile(0.95, sum(rate(embedding_age_seconds_bucket[5m])) by (le)) > 1800
+#         for: 5m
+#         labels: { severity: warn }
+#         annotations: { summary: "p95 embedding age > 30 min - freshness budget exceeded" }

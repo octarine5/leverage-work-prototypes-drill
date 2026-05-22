@@ -1,0 +1,209 @@
+version: "3.9"
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  Recommendation System — full production stack
+#
+#  Services:
+#    redis       — embedding cache + feedback ring buffer  (port 6379)
+#    zookeeper   — Kafka dependency
+#    kafka       — feedback / impression event bus         (port 9092)
+#    triton      — GPU inference server (ONNX models)      (ports 8500/8501/8502)
+#    two_tower   — retrieval service                       (host 8001 → ctr 8000)
+#    dlrm        — re-ranker service                       (host 8002 → ctr 8000)
+#    gateway     — orchestration API                       (port 8080)
+#    nginx       — load balancer                           (port 80)
+#    prometheus  — metrics scraping                        (port 9090)
+# ─────────────────────────────────────────────────────────────────────────────
+
+networks:
+  rec-net:
+    driver: bridge
+
+volumes:
+  redis-data:
+  kafka-data:
+  prometheus-data:
+
+services:
+
+  # ── Infrastructure ──────────────────────────────────────────────────────────
+
+  redis:
+    image: redis:7-alpine
+    container_name: ${COMPOSE_PROJECT_NAME:-p22}-redis
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - rec-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    networks:
+      - rec-net
+
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    networks:
+      - rec-net
+    healthcheck:
+      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:29092"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  triton:
+    image: nvcr.io/nvidia/tritonserver:24.01-py3
+    command: tritonserver --model-repository=/models --log-verbose=0
+    ports:
+      - "8500:8000"   # HTTP inference
+      - "8501:8001"   # gRPC inference
+      - "8502:8002"   # metrics
+    volumes:
+      - ./triton_models:/models:ro
+      - ./artifacts:/artifacts:ro
+    networks:
+      - rec-net
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/v2/health/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # ── Application services ────────────────────────────────────────────────────
+
+  two_tower:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: uvicorn two_tower.serve.api:app --host 0.0.0.0 --port 8000
+    ports:
+      - "8001:8000"
+    environment:
+      TRITON_URL:     triton:8000
+      REDIS_URL:      redis://redis:6379/0
+      ARTIFACT_DIR:   artifacts/two_tower
+      EMB_CACHE_TTL_S: "300"
+      INDEX_POLL_S:   "60"
+      TRITON_THREADS: "8"
+    volumes:
+      - ./artifacts:/app/artifacts:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - rec-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  dlrm:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: uvicorn dlrm.serve.api:app --host 0.0.0.0 --port 8000
+    ports:
+      - "8002:8000"
+    environment:
+      TRITON_URL:         triton:8000
+      DLRM_TARGET_P95_MS: "50"
+      TRITON_THREADS:     "8"
+    networks:
+      - rec-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: uvicorn gateway.api:app --host 0.0.0.0 --port 8080 --workers 4
+    ports:
+      - "8080:8080"
+    environment:
+      TWO_TOWER_URL:   http://two_tower:8000
+      DLRM_URL:        http://dlrm:8000
+      REDIS_URL:       redis://redis:6379/0
+      KAFKA_BOOTSTRAP: kafka:29092
+      KAFKA_TOPIC:     recommendation_events
+      RETRIEVAL_K:     "500"
+    depends_on:
+      two_tower:
+        condition: service_started
+      dlrm:
+        condition: service_started
+      redis:
+        condition: service_healthy
+    networks:
+      - rec-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Load balancer ───────────────────────────────────────────────────────────
+
+  nginx:
+    image: nginx:1.25-alpine
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      gateway:
+        condition: service_healthy
+    networks:
+      - rec-net
+
+  # ── Observability ───────────────────────────────────────────────────────────
+
+  prometheus:
+    image: prom/prometheus:v2.48.0
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks:
+      - rec-net
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=7d"

@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "WebFetch(domain:www.uber.com)",
+      "Bash(python3:*)"
+    ]
+  }
+}

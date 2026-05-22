@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "WebFetch(domain:www.shaped.ai)",
+      "*",
+      "Bash(chmod +x tests/load-test.sh)",
+      "Bash(git add serving/02-batching-isvc.yaml tests/load-test.sh)",
+      "Bash(git commit:*)",
+      "Bash(*)",
+      "Bash(chmod +x /Users/diwang/Code/prototypes_drill/p22_two_tower_recommendation_model/run_two_tower.sh /Users/diwang/Code/prototypes_drill/p22_two_tower_recommendation_model/run_dlrm.sh)"
+    ]
+  }
+}

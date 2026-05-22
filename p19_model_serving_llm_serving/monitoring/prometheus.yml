@@ -1,0 +1,49 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 15s
+  external_labels:
+    service: "p19-llm-serving"
+
+scrape_configs:
+  - job_name: "p19-llm-serving"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["service:8000"]  # docker-compose service name
+        labels:
+          env: local
+
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+
+# Alert rules — paste under rule_files: ["alerts.yml"] when extracted.
+# Inlined here as a starter for the audit.
+#
+# groups:
+#   - name: llm-slo
+#     rules:
+#       - alert: HighTTFTLatency
+#         expr: histogram_quantile(0.99, sum(rate(llm_ttft_seconds_bucket[5m])) by (le)) > 0.5
+#         for: 10m
+#         labels: { severity: page }
+#         annotations: { summary: "TTFT p99 > 500ms for 10m" }
+#       - alert: HighIntertokenLatency
+#         expr: histogram_quantile(0.99, sum(rate(llm_intertoken_seconds_bucket[5m])) by (le)) > 0.075
+#         for: 10m
+#         labels: { severity: page }
+#         annotations: { summary: "Per-token p99 > 75ms for 10m" }
+#       - alert: ThroughputDrop
+#         expr: sum(rate(llm_tokens_generated_total[1m])) / count(up{job="p19-llm-serving"}) < 800
+#         for: 10m
+#         labels: { severity: warn }
+#         annotations: { summary: "tokens/sec/GPU < 800 for 10m" }
+#       - alert: KVCacheNearFull
+#         expr: avg(llm_kv_cache_occupancy_ratio) > 0.9
+#         for: 5m
+#         labels: { severity: page }
+#         annotations: { summary: "KV cache > 90% — eviction imminent" }
+#       - alert: ModelSwapDrainStuck
+#         expr: max(llm_model_swap_drain_seconds) > 180
+#         for: 1m
+#         labels: { severity: page }
+#         annotations: { summary: "Model swap drain > 180s" }

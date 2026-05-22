@@ -1,0 +1,158 @@
+{
+  "title": "p1-pull-based-index — SLO dashboard",
+  "uid": "p1-pull-based-index",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": { "from": "now-1h", "to": "now" },
+  "templating": { "list": [] },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Indexing throughput (updates/s)",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        { "expr": "sum(rate(index_updates_total[1m]))", "legendFormat": "applied" },
+        { "expr": "sum(rate(index_updates_failed_total[1m]))", "legendFormat": "failed" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "red", "value": null },
+            { "color": "green", "value": 50000 }
+          ]}
+        }
+      }
+    },
+    {
+      "id": 2,
+      "title": "Index-update latency p50 / p95 / p99 (ms)",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        { "expr": "1000 * histogram_quantile(0.50, sum(rate(index_update_duration_seconds_bucket[5m])) by (le))", "legendFormat": "p50" },
+        { "expr": "1000 * histogram_quantile(0.95, sum(rate(index_update_duration_seconds_bucket[5m])) by (le))", "legendFormat": "p95" },
+        { "expr": "1000 * histogram_quantile(0.99, sum(rate(index_update_duration_seconds_bucket[5m])) by (le))", "legendFormat": "p99" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null },
+            { "color": "red",   "value": 100 }
+          ]}
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "End-to-end freshness lag p99 (s)",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 12, "x": 0, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        { "expr": "histogram_quantile(0.99, sum(rate(freshness_lag_seconds_bucket[5m])) by (le))", "legendFormat": "p99 lag" },
+        { "expr": "histogram_quantile(0.50, sum(rate(freshness_lag_seconds_bucket[5m])) by (le))", "legendFormat": "p50 lag" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null },
+            { "color": "red",   "value": 5 }
+          ]}
+        }
+      }
+    },
+    {
+      "id": 4,
+      "title": "Kafka consumer lag (records, per partition)",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        { "expr": "kafka_consumer_lag_records", "legendFormat": "partition {{partition}}" }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Queue depth ratio (per writer)",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 12, "x": 0, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        { "expr": "ingest_queue_depth / ingest_queue_max", "legendFormat": "writer {{writer}}" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "max": 1,
+          "min": 0,
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null },
+            { "color": "orange", "value": 0.6 },
+            { "color": "red",    "value": 0.8 }
+          ]}
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "batchStartPointer gap (consumer_offset_max − batch_start_pointer)",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        { "expr": "max(consumer_offset_max) - min(batch_start_pointer)", "legendFormat": "gap (records)" }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Error rate (ingestion failures / total)",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 12, "x": 0, "y": 18 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        { "expr": "sum(rate(index_updates_failed_total[5m])) / sum(rate(index_updates_total[5m]))", "legendFormat": "failure rate" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null },
+            { "color": "red",   "value": 0.0005 }
+          ]}
+        }
+      }
+    },
+    {
+      "id": 8,
+      "title": "Saturation (CPU / RSS)",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 18 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        { "expr": "rate(process_cpu_seconds_total[1m])", "legendFormat": "cpu cores" },
+        { "expr": "process_resident_memory_bytes / 1024 / 1024", "legendFormat": "rss MB" }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "SLO burn-rate (1h / 6h, 99.95% availability)",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        {
+          "expr": "(sum(rate(index_updates_failed_total[1h])) / sum(rate(index_updates_total[1h]))) / 0.0005",
+          "legendFormat": "1h burn (×budget)"
+        },
+        {
+          "expr": "(sum(rate(index_updates_failed_total[6h])) / sum(rate(index_updates_total[6h]))) / 0.0005",
+          "legendFormat": "6h burn (×budget)"
+        }
+      ]
+    }
+  ]
+}

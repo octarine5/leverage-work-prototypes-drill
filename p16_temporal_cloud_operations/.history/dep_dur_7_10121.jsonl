@@ -1,0 +1,12 @@
+{"deployment_id": "dep_dur_7_10121", "step_index": 0, "step_name": "op_0", "attempt": 0, "status": "START", "t_ms": 1767051821510}
+{"deployment_id": "dep_dur_7_10121", "step_index": 0, "step_name": "op_0", "attempt": 0, "status": "SUCCESS", "t_ms": 1767051821510}
+{"deployment_id": "dep_dur_7_10121", "step_index": 1, "step_name": "op_1", "attempt": 0, "status": "START", "t_ms": 1767051821510}
+{"deployment_id": "dep_dur_7_10121", "step_index": 1, "step_name": "op_1", "attempt": 0, "status": "SUCCESS", "t_ms": 1767051821510}
+{"deployment_id": "dep_dur_7_10121", "step_index": 2, "step_name": "op_2", "attempt": 0, "status": "START", "t_ms": 1767051821510}
+{"deployment_id": "dep_dur_7_10121", "step_index": 2, "step_name": "op_2", "attempt": 0, "status": "SUCCESS", "t_ms": 1767051821510}
+{"deployment_id": "dep_dur_7_10121", "step_index": 3, "step_name": "op_3", "attempt": 0, "status": "START", "t_ms": 1767051821510}
+{"deployment_id": "dep_dur_7_10121", "step_index": 3, "step_name": "op_3", "attempt": 0, "status": "SUCCESS", "t_ms": 1767051821510}
+{"deployment_id": "dep_dur_7_10121", "step_index": 4, "step_name": "op_4", "attempt": 0, "status": "START", "t_ms": 1767051821510}
+{"deployment_id": "dep_dur_7_10121", "step_index": 4, "step_name": "op_4", "attempt": 0, "status": "SUCCESS", "t_ms": 1767051821510}
+{"deployment_id": "dep_dur_7_10121", "step_index": 5, "step_name": "op_5", "attempt": 0, "status": "START", "t_ms": 1767051821510}
+{"deployment_id": "dep_dur_7_10121", "step_index": 5, "step_name": "op_5", "attempt": 0, "status": "SUCCESS", "t_ms": 1767051821510}

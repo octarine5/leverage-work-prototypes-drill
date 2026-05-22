@@ -1,0 +1,78 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 15s
+  external_labels:
+    service: "p22-two-tower-recsys"
+
+scrape_configs:
+  - job_name: "gateway"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["gateway:8080"]
+        labels:
+          env: local
+          component: gateway
+
+  - job_name: "two-tower"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["two-tower:8000"]
+        labels:
+          env: local
+          component: two-tower
+
+  - job_name: "dlrm"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["dlrm:8001"]
+        labels:
+          env: local
+          component: dlrm
+
+  - job_name: "triton"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["triton:8002"]
+        labels:
+          env: local
+          component: triton
+
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+
+# Alert rules — paste under rule_files: ["alerts.yml"] when extracted.
+# Inlined here as a starter for the audit.
+#
+# groups:
+#   - name: recsys-slo
+#     rules:
+#       - alert: GatewayHighP99Latency
+#         expr: histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{component="gateway"}[5m])) by (le)) > 0.08
+#         for: 10m
+#         labels: { severity: page }
+#         annotations: { summary: "gateway p99 > 80ms for 10m" }
+#       - alert: RetrievalHighP99Latency
+#         expr: histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{component="two-tower"}[5m])) by (le)) > 0.03
+#         for: 10m
+#         labels: { severity: page }
+#         annotations: { summary: "two-tower retrieval p99 > 30ms for 10m" }
+#       - alert: HighErrorRate
+#         expr: |
+#           sum(rate(http_requests_total{status=~"5.."}[5m]))
+#             / sum(rate(http_requests_total[5m])) > 0.0005
+#         for: 5m
+#         labels: { severity: page }
+#         annotations: { summary: "error rate > 0.05% for 5m (99.95% SLO breach)" }
+#       - alert: LowCacheHitRate
+#         expr: |
+#           rate(cache_hits_total[5m]) /
+#             (rate(cache_hits_total[5m]) + rate(cache_misses_total[5m])) < 0.40
+#         for: 30m
+#         labels: { severity: warn }
+#         annotations: { summary: "embedding cache hit rate < 40% for 30m" }
+#       - alert: EmbeddingRefreshLag
+#         expr: embedding_refresh_lag_seconds > 120
+#         for: 5m
+#         labels: { severity: warn }
+#         annotations: { summary: "item index refresh lag > 120s" }

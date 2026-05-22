@@ -1,0 +1,138 @@
+{
+  "title": "p19-llm-serving — SLO dashboard",
+  "uid": "p19-llm-serving",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": { "from": "now-1h", "to": "now" },
+  "templating": { "list": [] },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Request rate (RPS) by path",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        { "expr": "sum(rate(http_requests_total[1m])) by (path)", "legendFormat": "{{path}}" }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "TTFT p50 / p95 / p99 (ms) — target p99 < 500ms",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        { "expr": "1000 * histogram_quantile(0.50, sum(rate(llm_ttft_seconds_bucket[5m])) by (le))", "legendFormat": "p50" },
+        { "expr": "1000 * histogram_quantile(0.95, sum(rate(llm_ttft_seconds_bucket[5m])) by (le))", "legendFormat": "p95" },
+        { "expr": "1000 * histogram_quantile(0.99, sum(rate(llm_ttft_seconds_bucket[5m])) by (le))", "legendFormat": "p99" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null },
+            { "color": "red",   "value": 500 }
+          ]}
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "Inter-token latency p99 (ms) — target < 50ms",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 12, "x": 0, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        { "expr": "1000 * histogram_quantile(0.50, sum(rate(llm_intertoken_seconds_bucket[5m])) by (le))", "legendFormat": "p50" },
+        { "expr": "1000 * histogram_quantile(0.99, sum(rate(llm_intertoken_seconds_bucket[5m])) by (le))", "legendFormat": "p99" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null },
+            { "color": "red",   "value": 50 }
+          ]}
+        }
+      }
+    },
+    {
+      "id": 4,
+      "title": "Tokens/sec generated (target ≥ 1000 / GPU)",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        { "expr": "sum(rate(llm_tokens_generated_total[1m]))", "legendFormat": "tokens/sec (fleet)" },
+        { "expr": "sum(rate(llm_tokens_generated_total[1m])) / count(up{job=\"p19-llm-serving\"})", "legendFormat": "tokens/sec/GPU" }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Active sequences (continuous batching depth)",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 12, "x": 0, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        { "expr": "avg(llm_active_sequences) by (model)", "legendFormat": "{{model}}" }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "KV cache occupancy (alert > 90%)",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        { "expr": "avg(llm_kv_cache_occupancy_ratio) by (gpu)", "legendFormat": "gpu={{gpu}}" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "max": 1, "min": 0,
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null },
+            { "color": "yellow", "value": 0.85 },
+            { "color": "red",   "value": 0.9 }
+          ]}
+        }
+      }
+    },
+    {
+      "id": 7,
+      "title": "Speculative-decoding acceptance ratio (target ≥ 2.0×)",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 12, "x": 0, "y": 18 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        { "expr": "avg(llm_spec_acceptance_ratio) by (model)", "legendFormat": "{{model}}" }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Error rate (5xx / total)",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 18 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        { "expr": "sum(rate(http_requests_total{status=~\"5..\"}[5m])) / sum(rate(http_requests_total[5m]))", "legendFormat": "5xx rate" }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "SLO burn-rate (1h / 6h vs 0.05% budget)",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        {
+          "expr": "(sum(rate(http_requests_total{status=~\"5..\"}[1h])) / sum(rate(http_requests_total[1h]))) / 0.0005",
+          "legendFormat": "1h burn (×budget)"
+        },
+        {
+          "expr": "(sum(rate(http_requests_total{status=~\"5..\"}[6h])) / sum(rate(http_requests_total[6h]))) / 0.0005",
+          "legendFormat": "6h burn (×budget)"
+        }
+      ]
+    }
+  ]
+}
